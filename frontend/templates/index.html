@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Anomaly Detection System | Isolation Forest</title>
+  <!-- Bootstrap 5 CSS -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+    crossorigin="anonymous"
+  />
+  <!-- Bootstrap Icons -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+  />
+  <!-- Plotly.js -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body class="bg-light">
+  <!-- Section A: Dashboard Header -->
+  <header class="app-header border-bottom bg-white sticky-top shadow-sm">
+    <div class="container-fluid px-4 py-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="brand-badge">
+              <i class="bi bi-radar"></i>
+            </span>
+            <h1 class="h4 mb-0 fw-bold text-dark">Interactive Anomaly Detection System</h1>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+              Isolation Forest
+            </span>
+          </div>
+          <p class="text-secondary small mb-0 mt-1">
+            Upload CSV datasets, select numerical features, tune Isolation Forest parameters, and inspect anomalies interactively.
+          </p>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            data-bs-toggle="modal"
+            data-bs-target="#algorithmInfoModal"
+          >
+            <i class="bi bi-info-circle me-1"></i>Algorithm Guide
+          </button>
+          <button type="button" id="headerUploadBtn" class="btn btn-primary btn-sm">
+            <i class="bi bi-cloud-arrow-up me-1"></i>Upload Dataset
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Error / Status Banner -->
+  <div class="container-fluid px-4 mt-3">
+    <div id="alertContainer" class="d-none" role="alert"></div>
+  </div>
+
+  <main class="container-fluid px-4 py-3">
+    <div class="row g-4">
+      <!-- Left Sidebar: Upload, Feature Selection & Model Configuration -->
+      <aside class="col-lg-4 col-xl-3">
+        <!-- Section B: Dataset Upload -->
+        <section class="card shadow-sm border-0 mb-4" aria-labelledby="uploadSectionTitle">
+          <div class="card-header bg-white border-bottom py-3">
+            <h2 id="uploadSectionTitle" class="h6 mb-0 fw-semibold">
+              <i class="bi bi-file-earmark-spreadsheet text-primary me-2"></i>1. Dataset Upload
+            </h2>
+          </div>
+          <div class="card-body">
+            <div id="dropZone" class="drop-zone text-center p-4 rounded-3 mb-3" tabindex="0">
+              <i class="bi bi-cloud-upload fs-2 text-primary d-block mb-2"></i>
+              <p class="mb-1 fw-medium small">Drag &amp; drop your CSV file here</p>
+              <p class="text-muted x-small mb-2">Maximum file size: 10 MB (.csv only)</p>
+              <input type="file" id="csvFileInput" accept=".csv" class="d-none" />
+              <button type="button" id="browseFilesBtn" class="btn btn-outline-primary btn-sm">
+                Browse Files
+              </button>
+            </div>
+
+            <!-- Sample Datasets Quick Load -->
+            <div class="border-top pt-3">
+              <p class="x-small text-uppercase fw-semibold text-muted mb-2">
+                Or Load Example Dataset
+              </p>
+              <div class="d-grid gap-2">
+                <button
+                  type="button"
+                  class="btn btn-light btn-sm border text-start sample-btn"
+                  data-sample="synthetic"
+                >
+                  <i class="bi bi-stars text-primary me-1"></i>
+                  Synthetic Anomaly Data <span class="text-muted x-small">(make_blobs + outliers)</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-light btn-sm border text-start sample-btn"
+                  data-sample="wine"
+                >
+                  <i class="bi bi-cup-straw text-danger me-1"></i>
+                  Wine Quality (Red) <span class="text-muted x-small">(UCI Real-World)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Feature Selection Controls -->
+            <div id="featureSelectionWrapper" class="border-top pt-3 mt-3 d-none">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="x-small text-uppercase fw-semibold text-muted">
+                  Numerical Features (<span id="selectedFeatureCount">0</span>)
+                </span>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" id="selectAllFeaturesBtn" class="btn btn-link btn-sm p-0 me-2 text-decoration-none">
+                    All
+                  </button>
+                  <button type="button" id="clearFeaturesBtn" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary">
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div id="featureCheckboxes" class="feature-list border rounded p-2 bg-light-subtle"></div>
+              <div id="categoricalInfo" class="mt-2 x-small text-muted d-none"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section C: Model Configuration -->
+        <section class="card shadow-sm border-0" aria-labelledby="configSectionTitle">
+          <div class="card-header bg-white border-bottom py-3">
+            <h2 id="configSectionTitle" class="h6 mb-0 fw-semibold">
+              <i class="bi bi-sliders text-primary me-2"></i>2. Model Configuration
+            </h2>
+          </div>
+          <div class="card-body">
+            <!-- Contamination -->
+            <div class="mb-3">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="contaminationRange" class="form-label small fw-semibold mb-0">
+                  Contamination
+                </label>
+                <span id="contaminationValue" class="badge bg-primary-subtle text-primary">0.05</span>
+              </div>
+              <input
+                type="range"
+                class="form-range"
+                id="contaminationRange"
+                min="0.01"
+                max="0.30"
+                step="0.01"
+                value="0.05"
+              />
+              <p class="x-small text-muted mb-0">
+                Expected proportion of anomalies (0.01–0.30). Adjusts the decision threshold used to label observations.
+              </p>
+            </div>
+
+            <!-- Number of Estimators -->
+            <div class="mb-3">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="estimatorsRange" class="form-label small fw-semibold mb-0">
+                  Number of Estimators
+                </label>
+                <span id="estimatorsValue" class="badge bg-primary-subtle text-primary">100</span>
+              </div>
+              <input
+                type="range"
+                class="form-range"
+                id="estimatorsRange"
+                min="50"
+                max="500"
+                step="50"
+                value="100"
+              />
+              <p class="x-small text-muted mb-0">
+                Number of isolation trees (50–500). More estimators increase computational cost and can improve prediction stability.
+              </p>
+            </div>
+
+            <!-- Random State -->
+            <div class="mb-4">
+              <label for="randomStateInput" class="form-label small fw-semibold">
+                Random State
+              </label>
+              <input
+                type="number"
+                class="form-control form-control-sm"
+                id="randomStateInput"
+                min="0"
+                step="1"
+                value="42"
+              />
+              <p class="x-small text-muted mt-1 mb-0">
+                Seed for reproducible tree splits (default: 42).
+              </p>
+            </div>
+
+            <div class="d-grid">
+              <button
+                type="button"
+                id="runDetectionBtn"
+                class="btn btn-primary fw-semibold"
+                disabled
+              >
+                <span id="runBtnSpinner" class="spinner-border spinner-border-sm me-2 d-none" role="status"></span>
+                <i id="runBtnIcon" class="bi bi-play-fill me-1"></i>
+                <span id="runBtnText">Run Anomaly Detection</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="col-lg-8 col-xl-9">
+        <!-- Empty State Before Upload -->
+        <div id="emptyStateCard" class="card shadow-sm border-0 text-center py-5 px-4">
+          <div class="card-body py-4">
+            <div class="empty-icon mx-auto mb-3">
+              <i class="bi bi-bar-chart-steps fs-1 text-primary"></i>
+            </div>
+            <h2 class="h5 fw-bold">No Dataset Loaded Yet</h2>
+            <p class="text-secondary mx-auto mb-4" style="max-width: 520px;">
+              Upload a CSV dataset from the panel on the left, or load one of the built-in example datasets to preview records, select numerical features, and run Isolation Forest anomaly detection.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+              <button type="button" class="btn btn-primary sample-btn" data-sample="synthetic">
+                <i class="bi bi-stars me-1"></i>Try Synthetic Dataset
+              </button>
+              <button type="button" class="btn btn-outline-secondary sample-btn" data-sample="wine">
+                <i class="bi bi-cup-straw me-1"></i>Try Wine Quality Dataset
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dataset Preview Section (shown after upload) -->
+        <section id="datasetPreviewSection" class="card shadow-sm border-0 mb-4 d-none">
+          <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <h2 class="h6 mb-0 fw-semibold">
+                <i class="bi bi-table text-primary me-2"></i>Dataset Preview:
+                <span id="datasetFilename" class="text-primary"></span>
+              </h2>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <span class="badge bg-secondary-subtle text-dark">
+                Rows: <strong id="datasetRows">0</strong>
+              </span>
+              <span class="badge bg-secondary-subtle text-dark">
+                Columns: <strong id="datasetCols">0</strong>
+              </span>
+              <span class="badge bg-primary-subtle text-primary">
+                Numerical: <strong id="datasetNumCols">0</strong>
+              </span>
+            </div>
+          </div>
+          <div class="card-body">
+            <p class="x-small text-muted mb-2">Showing the first 5 records of the uploaded dataset:</p>
+            <div class="table-responsive">
+              <table id="previewTable" class="table table-sm table-bordered table-hover align-middle mb-0 small">
+                <thead class="table-light"></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Results Container (shown after model execution) -->
+        <div id="resultsContainer" class="d-none">
+          <!-- Preprocessing Notice -->
+          <div id="preprocessingBanner" class="alert alert-info border-0 shadow-sm small mb-4 d-none">
+            <div class="fw-semibold mb-1"><i class="bi bi-wrench-adjustable me-1"></i>Preprocessing Summary</div>
+            <ul id="preprocessingList" class="mb-0 ps-3"></ul>
+          </div>
+
+          <!-- Section D: Results Overview -->
+          <section class="mb-4" aria-label="Results Overview">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+              <h2 class="h5 fw-bold mb-0">Detection Overview</h2>
+              <!-- Section H: Download Results -->
+              <button type="button" id="downloadResultsBtn" class="btn btn-success btn-sm fw-semibold">
+                <i class="bi bi-download me-1"></i>Download Results CSV
+              </button>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-xl-3">
+                <div class="card metric-card border-0 shadow-sm h-100">
+                  <div class="card-body">
+                    <div class="text-muted x-small text-uppercase fw-semibold">Total Observations</div>
+                    <div id="metricTotal" class="h3 fw-bold mb-0 mt-1 text-dark">0</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-xl-3">
+                <div class="card metric-card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                  <div class="card-body">
+                    <div class="text-muted x-small text-uppercase fw-semibold">Normal Observations</div>
+                    <div id="metricNormal" class="h3 fw-bold mb-0 mt-1 text-primary">0</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-xl-3">
+                <div class="card metric-card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                  <div class="card-body">
+                    <div class="text-muted x-small text-uppercase fw-semibold">Detected Anomalies</div>
+                    <div id="metricAnomalies" class="h3 fw-bold mb-0 mt-1 text-danger">0</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-xl-3">
+                <div class="card metric-card border-0 shadow-sm h-100">
+                  <div class="card-body">
+                    <div class="text-muted x-small text-uppercase fw-semibold">Anomaly Percentage</div>
+                    <div id="metricPercent" class="h3 fw-bold mb-0 mt-1 text-dark">0%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+              <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <div>
+                  <span class="text-muted fw-semibold me-1">Selected Features:</span>
+                  <span id="summaryFeatures" class="text-dark"></span>
+                </div>
+                <div>
+                  <span class="text-muted fw-semibold me-1">Parameters:</span>
+                  <span id="summaryParams" class="badge bg-light text-dark border"></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section E: Interactive Scatter Plot -->
+          <section class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div>
+                <h2 class="h6 mb-0 fw-semibold">
+                  <i class="bi bi-scatter-chart text-primary me-2"></i>Interactive Observation Plot
+                </h2>
+                <p id="scatterSubtitle" class="x-small text-muted mb-0">
+                  Normal observations in blue; anomalies in red.
+                </p>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <div id="axisSelectorGroup" class="d-flex align-items-center gap-2 d-none">
+                  <label for="xAxisSelect" class="x-small fw-semibold text-muted mb-0">X:</label>
+                  <select id="xAxisSelect" class="form-select form-select-sm w-auto"></select>
+                  <label for="yAxisSelect" class="x-small fw-semibold text-muted mb-0">Y:</label>
+                  <select id="yAxisSelect" class="form-select form-select-sm w-auto"></select>
+                </div>
+                <button type="button" id="resetScatterBtn" class="btn btn-outline-secondary btn-sm">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Reset View
+                </button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="scatterPlot" class="plotly-chart"></div>
+            </div>
+          </section>
+
+          <!-- Section F: Anomaly Score Analysis -->
+          <section class="row g-4 mb-4">
+            <div class="col-lg-6">
+              <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 mb-0 fw-semibold">
+                    <i class="bi bi-bar-chart-line text-primary me-2"></i>Anomaly Score Distribution
+                  </h2>
+                  <p class="x-small text-muted mb-0">
+                    Higher anomaly score (&minus;decision_function) indicates greater anomaly severity. These are relative isolation scores, not calibrated probabilities.
+                  </p>
+                </div>
+                <div class="card-body">
+                  <div id="scoreDistPlot" class="plotly-chart-sm"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 mb-0 fw-semibold">
+                    <i class="bi bi-box-seam text-primary me-2"></i>Normal vs. Anomaly Score Comparison
+                  </h2>
+                  <p class="x-small text-muted mb-0">
+                    Box plot comparing score spread between normal observations and detected anomalies.
+                  </p>
+                </div>
+                <div class="card-body">
+                  <div id="scoreBoxPlot" class="plotly-chart-sm"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 mb-0 fw-semibold">
+                    <i class="bi bi-exclamation-triangle text-danger me-2"></i>Top Anomalous Observations (Severity Ranking)
+                  </h2>
+                  <p class="x-small text-muted mb-0">
+                    Ranked by highest anomaly severity score (&minus;decision_function).
+                  </p>
+                </div>
+                <div class="card-body">
+                  <div id="topAnomaliesPlot" class="plotly-chart-sm"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section G: Results Table -->
+          <section class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <h2 class="h6 mb-0 fw-semibold">
+                  <i class="bi bi-list-check text-primary me-2"></i>Detailed Detection Results
+                </h2>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <select id="statusFilterSelect" class="form-select form-select-sm w-auto">
+                    <option value="all">All Observations</option>
+                    <option value="Anomaly">Anomalies Only</option>
+                    <option value="Normal">Normal Only</option>
+                  </select>
+                  <input
+                    type="search"
+                    id="tableSearchInput"
+                    class="form-control form-control-sm"
+                    placeholder="Search index or values..."
+                    style="width: 210px;"
+                  />
+                </div>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table id="resultsTable" class="table table-sm table-hover align-middle mb-0 small">
+                  <thead class="table-light"></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+              <span id="tablePaginationInfo" class="text-muted">Showing 0 of 0 records</span>
+              <div class="btn-group btn-group-sm">
+                <button type="button" id="prevPageBtn" class="btn btn-outline-secondary">Previous</button>
+                <button type="button" id="nextPageBtn" class="btn btn-outline-secondary">Next</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Algorithm Info Modal -->
+  <div class="modal fade" id="algorithmInfoModal" tabindex="-1" aria-labelledby="algorithmInfoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="algorithmInfoLabel">
+            <i class="bi bi-diagram-3 text-primary me-2"></i>About Isolation Forest
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body small">
+          <p>
+            <strong>Isolation Forest</strong> is an unsupervised anomaly detection algorithm that isolates observations by randomly selecting a feature and then randomly selecting a split value between the maximum and minimum values of that feature.
+          </p>
+          <ul>
+            <li><strong>Path Length Principle:</strong> Anomalies are few and different, so they require fewer random partitions (shorter average path lengths in the ensemble of trees) to be isolated compared to normal points.</li>
+            <li><strong>Prediction Labels:</strong> <code>1</code> represents a <strong>Normal</strong> observation, while <code>-1</code> represents a detected <strong>Anomaly</strong>.</li>
+            <li><strong>Decision Function vs. Anomaly Score:</strong> Scikit-learn's <code>decision_function(X)</code> outputs lower (often negative) values for more anomalous observations. For intuitive severity ranking, this dashboard also computes <code>Anomaly Score = -decision_function(X)</code> so that <em>higher values indicate greater anomaly severity</em>. These scores are relative isolation measures, not calibrated probabilities.</li>
+            <li><strong>Contamination (0.01–0.30):</strong> Expected proportion of anomalies in the dataset; controls the decision threshold.</li>
+            <li><strong>Number of Estimators (50–500):</strong> Number of isolation trees in the forest. More trees generally improve prediction stability at higher computational cost.</li>
+          </ul>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+    crossorigin="anonymous"
+  ></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

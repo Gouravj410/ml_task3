@@ -1,0 +1,84 @@
+:root {
+  --iad-normal: #2563eb;
+  --iad-anomaly: #dc2626;
+  --iad-neutral: #64748b;
+  --iad-bg: #f8fafc;
+}
+
+body {
+  background-color: var(--iad-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #1e293b;
+}
+
+.x-small {
+  font-size: 0.78rem;
+}
+
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background-color: rgba(37, 99, 235, 0.12);
+  color: var(--iad-normal);
+  font-size: 1.1rem;
+}
+
+.drop-zone {
+  border: 2px dashed #cbd5e1;
+  background-color: #f8fafc;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.drop-zone:hover,
+.drop-zone.drag-over {
+  border-color: var(--iad-normal);
+  background-color: rgba(37, 99, 235, 0.05);
+}
+
+.feature-list {
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.empty-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background-color: rgba(37, 99, 235, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.metric-card {
+  transition: transform 0.12s ease;
+}
+
+.metric-card:hover {
+  transform: translateY(-1px);
+}
+
+.plotly-chart {
+  width: 100%;
+  min-height: 430px;
+}
+
+.plotly-chart-sm {
+  width: 100%;
+  min-height: 320px;
+}
+
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.sortable-th:hover {
+  background-color: #e2e8f0 !important;
+}
